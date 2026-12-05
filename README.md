@@ -2,23 +2,39 @@
 
 Projeto acadêmico de Empreendedorismo: modelos empresariais, instrumentos contratuais, regimes tributários de 2026 e reforma do consumo em 2027. Estudo de caso: Quiosque da Capinha.
 
-## Rodar
+## Rodar localmente
 
-Site estático, sem dependências, banco de dados, API ou build. Abra index.html no navegador ou execute:
+Requisitos: Node.js 22.12+ e npm.
 
 ```bash
-python -m http.server 8000
+npm install
+npm run dev
 ```
 
-Acesse http://localhost:8000.
+Acesse http://localhost:5173.
 
-Para publicar na Vercel, importe este repositório, selecione Framework Preset **Other**, raiz do projeto e nenhum comando de build; mantenha a saída na raiz (.) se solicitado. Alternativamente, use GitHub Pages: Settings > Pages > Deploy from a branch > main / (root).
+```bash
+npm test        # regressão do motor tributário (Node 22 com strip-types)
+npm run build   # TypeScript + build de produção (dist)
+npm run preview # prévia do build
+```
+
+## Publicar na Vercel
+
+Importe o repositório, escolha Framework Preset **Vite**, comando de build `npm run build` e Output Directory `dist`. Não são necessárias variáveis de ambiente.
 
 ## Estrutura
 
-- index.html: conteúdo acadêmico, estilos, formulários, referências.
-- tax.js: motor de cálculo e integração com a interface.
-- tax.test.js: testes numéricos, executáveis com `node tax.test.js`.
+- `src/App.tsx`: composição das seções e estado compartilhado.
+- `src/components/Layout.tsx` e `Content.tsx`: layout, conteúdo acadêmico e estudo de caso.
+- `src/components/Simulators.tsx`: formulários React controlados.
+- `src/components/Results.tsx`: tabelas, indicadores e gráficos dos simuladores.
+- `src/components/formState.ts`: premissas e conversão das entradas.
+- `src/lib/tax.ts`: motor tributário puro, tipado e independente do React.
+- `src/styles.css`: identidade visual e responsividade.
+- `tests/tax.test.ts`: testes numéricos de regressão.
+
+A migração preserva as fórmulas da versão anterior, incluindo suas hipóteses e limitações. Os resultados agora reagem às mudanças dos campos.
 
 ## Escopo
 
