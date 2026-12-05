@@ -19,6 +19,16 @@ function simple(rbt,rev,annex){
  const effective=(rbt*nominal/100-deduction)/rbt;
  return {amount:rev*effective,effective:effective*100,nominal,deduction,band:idx+1};
 }
+// Combined CBS + IBS shares of the full DAS in 2027–28 (LC 214/2025, Annexes XVIII–XXII).
+const SHARE27={I:[15.5,15.5,15.5,15.5,15.5],II:[14,14,14,14,14],III:[15.6,17.1,16.61,16.61,15.6],IV:[21.5,25,24,23,22],V:[17.15,17.15,18.15,19.15,17.15]};
+function simple27(rbt,rev,annex,hybrid=false){
+ const s=simple(rbt,rev,annex);
+ let consumption=s.amount*SHARE27[annex][s.band-1]/100;
+ // ISS effective ceiling: fifth band special redistribution in annexes III and IV.
+ if(s.band===5&&annex==="III"&&s.effective>5/.335)consumption=rev*(s.effective-5)/100*.2346;
+ if(s.band===5&&annex==="IV"&&s.effective>12.5)consumption=rev*(s.effective-5)/100*.3667;
+ return {...s,consumption,das:hybrid?s.amount-consumption:s.amount};
+}
 function incomeTax(base){
  // Uniform quarter: equivalent monthly amount; threshold R$60,000 / quarter.
  const taxable=positive(base);
@@ -58,12 +68,14 @@ function future(x){
  const dueCBS=regular?positive(debitCBS-ccbs):0,dueIBS=regular?positive(debitIBS-cibs):0;
  const excessCBS=regular?positive(ccbs-debitCBS):0,excessIBS=regular?positive(cibs-debitIBS):0;
  const due=dueCBS+dueIBS;
- const otherTax=mode==="mei"?minw*.05+meitype:other;
+ const simpleMode=mode==="das"||mode==="hybrid";
+ const dasInfo=simpleMode?simple27(x.rbt27,base,x.annex27,mode==="hybrid"):null;
+ const otherTax=mode==="mei"?minw*.05+meitype:other+(dasInfo?dasInfo.das:0);
  const withheld=regular?due*split/100:0;
  const immediate=gross-withheld;
  const residual=due-withheld;
  const net=immediate-residual-otherTax-cashcost;
- return {regular,base,debitCBS,debitIBS,dueCBS,dueIBS,excessCBS,excessIBS,due,otherTax,withheld,immediate,residual,net,total:due+otherTax,rate:(due+otherTax)/gross*100};
+ return {regular,base,dasInfo,debitCBS,debitIBS,dueCBS,dueIBS,excessCBS,excessIBS,due,otherTax,withheld,immediate,residual,net,total:due+otherTax,rate:(due+otherTax)/gross*100};
 }
 // Browser UI. All HTML fragments use only numeric values and fixed labels.
 if(typeof document!=="undefined"){
@@ -89,6 +101,7 @@ if(typeof document!=="undefined"){
  function update27(){
   const mode=$("mode").value,mei=mode==="mei",regular=["hybrid","pres","real"].includes(mode);
   $("regular").hidden=!regular;
+  const simpleMode=mode==="das"||mode==="hybrid";$("simple27fields").hidden=!simpleMode;$("rbt27").disabled=!simpleMode;$("annex27").disabled=!simpleMode;
   $("minlabel").hidden=!mei;$("meitypelabel").hidden=!mei;$("otherlabel").hidden=mei;
   // Hidden inputs remain numeric but cannot prevent valid form submission.
   for(const id of ["cbs","ibs","ccbs","cibs","split"])$(id).disabled=!regular;
@@ -99,20 +112,20 @@ if(typeof document!=="undefined"){
   try{
    update27();
    const mode=$("mode").value;
-   const x={...data(inputs27),mode};
+   const x={...data(inputs27),mode,rbt27:read("rbt27"),annex27:$("annex27").value};
    if(mode==="mei")x.other=0;
    else {x.minw=1621;x.meitype=1;}
    if(!["hybrid","pres","real"].includes(mode)){x.cbs=0;x.ibs=0;x.ccbs=0;x.cibs=0;x.split=0;}
    const r=future(x);
    $("error27").textContent="";
-   const warning=mode==="mei"?(x.gross*12>110000?"Receita anualizada acima do teto de R$ 110 mil previsto para 2027. O DAS abaixo é apenas ilustrativo; avalie desenquadramento.":"Teto previsto de R$ 110 mil em 2027, condicionado à LOA. Confirme elegibilidade e salário mínimo."):(mode==="das"?"DAS integral informado manualmente; nenhuma segregação regular simulada.": "A CBS é uma hipótese editável; o percentual de split não representa cronograma oficial.");
+   const warning=mode==="mei"?(x.gross*12>110000?"Receita anualizada acima do teto de R$ 110 mil previsto para 2027. O DAS abaixo é apenas ilustrativo; avalie desenquadramento.":"Teto previsto de R$ 110 mil em 2027, condicionado à LOA. Confirme elegibilidade e salário mínimo."):(mode==="das"?"DAS integral calculado pela tabela de 2027–2028; nenhuma segregação regular simulada.": "A CBS é uma hipótese editável; o percentual de split não representa cronograma oficial.");
    $("out27").innerHTML='<span class="eyebrow">Cenário mensal · 2027</span><h3>Fluxo financeiro simulado</h3><div class="results">'+metric("Pago pelos clientes",brl(x.gross))+metric("Segregado na liquidação",brl(r.withheld))+metric("Recebimento imediato",brl(r.immediate))+metric("Saldo após custos e tributos",brl(r.net))+'</div><div class="table-scroll"><table><thead><tr><th>Etapa</th><th>Sem split</th><th>Com split simulado</th></tr></thead><tbody>'+[
     ["Pagamento do cliente",x.gross,x.gross],["Retenção imediata",0,r.withheld],["Caixa recebido",x.gross,r.immediate],["CBS/IBS a recolher depois",r.due,r.residual],["DAS / outros tributos",r.otherTax,r.otherTax],["Custos pagos",x.cashcost,x.cashcost],["Saldo final",r.net,r.net]
-   ].map(([k,a,b])=>'<tr><td>'+k+'</td><td>'+brl(a)+'</td><td>'+brl(b)+'</td></tr>').join("")+'</tbody></table></div><div class="results">'+metric("Tributos líquidos informados",brl(r.total))+metric("Carga sobre pagamento bruto",pct(r.rate))+metric("Impacto imediato no caixa",brl(r.withheld))+metric("Créditos excedentes",brl(r.excessCBS+r.excessIBS))+'</div>'+bar("Sem split",x.gross,x.gross)+bar("Com split",r.immediate,x.gross)+(r.regular?'<details open><summary>Memória de cálculo IBS/CBS</summary><p>Base sem IBS/CBS: '+brl(r.base)+'</p><div class="table-scroll"><table><thead><tr><th>Tributo</th><th>Débito</th><th>Crédito disponível</th><th>Saldo a pagar</th><th>Excedente</th></tr></thead><tbody><tr><td>CBS</td><td>'+brl(r.debitCBS)+'</td><td>'+brl(x.ccbs)+'</td><td>'+brl(r.dueCBS)+'</td><td>'+brl(r.excessCBS)+'</td></tr><tr><td>IBS</td><td>'+brl(r.debitIBS)+'</td><td>'+brl(x.cibs)+'</td><td>'+brl(r.dueIBS)+'</td><td>'+brl(r.excessIBS)+'</td></tr></tbody></table></div></details>':'')+'<p class="notice warning">'+warning+' O saldo final é igual nos dois fluxos quando a carga total é igual: muda o momento do recolhimento. Não inclui tributos omitidos nem efeitos de preço, prazo ou estoque.</p>';
+   ].map(([k,a,b])=>'<tr><td>'+k+'</td><td>'+brl(a)+'</td><td>'+brl(b)+'</td></tr>').join("")+'</tbody></table></div><div class="results">'+metric("Tributos líquidos informados",brl(r.total))+metric("Carga sobre pagamento bruto",pct(r.rate))+metric("Impacto imediato no caixa",brl(r.withheld))+metric("Créditos excedentes",brl(r.excessCBS+r.excessIBS))+'</div>'+(r.dasInfo?'<p class="notice">Anexo '+x.annex27+' · faixa '+r.dasInfo.band+' · DAS integral de referência '+brl(r.dasInfo.amount)+' · parcelas de CBS/IBS no DAS de referência '+brl(r.dasInfo.consumption)+' · DAS no cenário '+brl(r.dasInfo.das)+'. Tributos externos informados: '+brl(x.other)+'.</p>':'')+bar("Sem split",x.gross,x.gross)+bar("Com split",r.immediate,x.gross)+(r.regular?'<details open><summary>Memória de cálculo IBS/CBS</summary><p>Base sem IBS/CBS: '+brl(r.base)+'</p><div class="table-scroll"><table><thead><tr><th>Tributo</th><th>Débito</th><th>Crédito disponível</th><th>Saldo a pagar</th><th>Excedente</th></tr></thead><tbody><tr><td>CBS</td><td>'+brl(r.debitCBS)+'</td><td>'+brl(x.ccbs)+'</td><td>'+brl(r.dueCBS)+'</td><td>'+brl(r.excessCBS)+'</td></tr><tr><td>IBS</td><td>'+brl(r.debitIBS)+'</td><td>'+brl(x.cibs)+'</td><td>'+brl(r.dueIBS)+'</td><td>'+brl(r.excessIBS)+'</td></tr></tbody></table></div></details>':'')+'<p class="notice warning">'+warning+' O saldo final é igual nos dois fluxos quando a carga total é igual: muda o momento do recolhimento. Não inclui tributos omitidos nem efeitos de preço, prazo ou estoque.</p>';
   }catch(e){$("error27").textContent=e.message;$("out27").textContent="Não foi possível calcular com esses dados.";}
  }
  function case26(){const defaults={rev:6500,rbt:78000,cost:2630,fs:0,yearrev:78000,localp:0,localr:0,payroll:0,exclude:0,creditp:0,creditc:0,adjust:0,extraS:0};for(const [k,v] of Object.entries(defaults))$(k).value=v;$("activity").value="trade";render26();}
- function case27(){const defaults={gross:6500,cashcost:2630,minw:1621,meitype:1,other:0,cbs:8.7,ibs:.1,ccbs:0,cibs:0,split:100};for(const [k,v] of Object.entries(defaults))$(k).value=v;$("mode").value="mei";render27();}
+ function case27(){const defaults={gross:6500,cashcost:2630,minw:1621,meitype:1,other:0,cbs:8.7,ibs:.1,ccbs:0,cibs:0,split:100};for(const [k,v] of Object.entries(defaults))$(k).value=v;$("mode").value="mei";$("rbt27").value=78000;$("annex27").value="I";render27();}
  $("form26").addEventListener("submit",e=>{e.preventDefault();render26()});
  $("form27").addEventListener("submit",e=>{e.preventDefault();render27()});
  $("mode").addEventListener("change",()=>{update27();render27()});
@@ -120,7 +133,7 @@ if(typeof document!=="undefined"){
  $("case27").addEventListener("click",case27);
  $("jump26").addEventListener("click",()=>{case26();location.hash="atual"});
  $("jump27").addEventListener("click",()=>{case27();location.hash="futuro"});
- $("copy26").addEventListener("click",()=>{if($("form26").reportValidity()){$("gross").value=$("rev").value;$("cashcost").value=$("cost").value;render27()}});
+ $("copy26").addEventListener("click",()=>{if($("form26").reportValidity()){$("gross").value=$("rev").value;$("cashcost").value=$("cost").value;$("rbt27").value=$("rbt").value;$("annex27").value=current({...data(inputs26),activity:$("activity").value}).annex;render27()}});
  render26();render27();
 }
-if(typeof module!=="undefined")module.exports={simple,incomeTax,csll,current,future};
+if(typeof module!=="undefined")module.exports={simple,simple27,incomeTax,csll,current,future};
