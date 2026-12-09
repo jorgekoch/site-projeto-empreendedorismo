@@ -13,6 +13,24 @@ export function Hero() {
 
 export function Footer() {
   return (
-    <footer><div className="wrap">◈ Empreende Brasil · Trabalho acadêmico de Empreendedorismo<br /><small style={{"color":"inherit"}}>Simulação educacional independente · Sem vínculo institucional oficial.</small></div></footer>
+    <footer>
+      <div className="wrap">
+        <div style={{display:"flex",flexWrap:"wrap",justifyContent:"space-between",gap:"24px",alignItems:"flex-start"}}>
+          <div>
+            <strong style={{color:"#fff"}}>◈ Empreende Brasil</strong><br />
+            <small style={{color:"inherit"}}>Trabalho acadêmico de Empreendedorismo</small>
+          </div>
+          <div style={{overflowWrap:"anywhere"}}>
+            <small style={{color:"inherit"}}>Universidade Tecnológica Federal do Paraná · UTFPR</small><br />
+            <strong style={{color:"#fff"}}>Paulo Tarfesson Cunha Fontele</strong><br />
+            <a href="mailto:paulotarfesson@alunos.utfpr.edu.br">paulotarfesson@alunos.utfpr.edu.br</a><br />
+            <small style={{color:"inherit"}}>ELH05 - S11 - Noções jurídicas para empreendedores</small>
+          </div>
+        </div>
+        <div style={{borderTop:"1px solid #48657a",marginTop:"20px",paddingTop:"14px"}}>
+          <small style={{color:"inherit"}}>Simulação educacional independente · Sem vínculo institucional oficial.</small>
+        </div>
+      </div>
+    </footer>
   );
 }
